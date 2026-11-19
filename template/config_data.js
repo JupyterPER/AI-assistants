@@ -4,7 +4,7 @@
 
 const tabTitle = "AI Workbench";
 const headerTitle = "AI Workbench";
-const copyrightText = "© 2026 Dominik Borovský & Jozef Hanč v2.3, powered by DeepSeek V4.1 Flash at Novita AI"; //Google Gemini 3.8 Flash
+const copyrightText = "© 2026 Dominik Borovský & Jozef Hanč v2.3, powered by Claude Haiku 5.5 (Anthropic)"; //Google Gemini 3.8 Flash
 const  headerImageUrl = "https://i.postimg.cc/2ymVbSj0/odf-logo-full.png";
 
 
@@ -104,6 +104,20 @@ const showConversationBrowser = false;
 
 // Retains your existing pasted-text alteration setting.
 const copyPasteProtection = false;
+
+// Attach a hidden note for the AI when the pupil's message was
+// composed by pasting text into the input box.
+//
+// The note travels with the next AI request only:
+// - it is never displayed in the chat;
+// - it is not saved in the conversation history or the exported JSON.
+//
+// Set to false to disable the note without editing any JavaScript.
+const copyPasteAIAlert = true;
+
+// Wording of that hidden note. Edit it here (for example, to use
+// another language); the pupil never sees this text.
+const copyPasteAIAlertText = `**Admin Notice: This message was copy-pasted. Let the user know that there is no need to copy-paste their messages from somewhere else. Their messages don't need to be perfect, since this is a safe space where mistakes are not punished, but are rather a means of further development. Wait until they respond with new message, without another Admin Notice.**`;
 
 
 // ============================================================

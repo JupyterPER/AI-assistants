@@ -57,6 +57,11 @@ function createTimestampEl(timestamp) {
 // textarea while the message was composed. It does not prove the
 // final message contains pasted text, and it can be edited like any
 // other field in the export.
+//
+// When copyPasteAIAlert is enabled in config_data.js, the sending
+// code in tutor_login.js attaches a hidden note to the AI request
+// for such a message. That note is never displayed in the chat and
+// is never written to the conversation history or the export.
 
 // Keep chat scrolled to bottom when mobile keyboard opens/closes (visual viewport change)
 if (window.visualViewport) {
@@ -1437,7 +1442,10 @@ input.addEventListener("paste", (e) => {
   const pastedText = e.clipboardData?.getData("text/plain");
   if (!pastedText) return; // image / non-text paste — handled elsewhere
 
-  // Always record that this message contains pasted content
+  // Always record that this message contains pasted content.
+  // tutor_login.js turns this flag into a hidden, AI-only note when
+  // copyPasteAIAlert is enabled; the note itself is never stored in
+  // the conversation and never shown to the pupil.
   pastedInCurrentInput = true;
 
   // If protection is enabled, scramble alphabetic characters

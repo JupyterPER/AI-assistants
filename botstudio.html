@@ -505,9 +505,30 @@ const META = {
   allowDrawing: { label: "Drawing tool", desc: "Show the drawing tool, independent of file uploads." },
   showConversationBrowser: { label: "Older-conversation browser", desc: "Show the list of older conversations (PocketBase only). Hiding it does not stop the latest conversation from being restored." },
   copyPasteProtection: { label: "Copy-paste protection", desc: "Alters pasted text so that copying answers straight from the AI is harder." },
+  copyPasteAIAlert: { label: "Hidden AI note on pasted messages", desc: "When a student pastes text into the message box, a short hidden note is added to that message in the request sent to the AI, so the tutor can react to it.\nThe note is never shown in the chat and is not saved in the conversation history or in downloaded JSON files." },
+  copyPasteAIAlertText: { label: "Hidden AI note – wording", md: true, desc: "The exact text of the hidden note (any language). Students never see it. Only used when “Hidden AI note on pasted messages” is on." },
   FIRST_MESSAGE: { label: "Welcome message", md: true, desc: "The first message students see. Markdown is supported." },
   CONTENT_USER: { label: "System prompt", md: true, big: true, desc: "The instructions that define the bot's role and behaviour. Use ⤢ Maximise for a comfortable full-screen editor." },
 };
+/* Settings that newer tutor scripts understand but older config files may lack.
+   Studio offers to add them (right after the first `after` entry that exists in the file). */
+const OPTIONAL_SETTINGS = [
+  { name: "copyPasteAIAlert", raw: "true", after: ["copyPasteProtection"],
+    comment: ["Attach a hidden note for the AI when the pupil's message was", "composed by pasting text into the input box.", "",
+      "The note travels with the next AI request only:", "- it is never displayed in the chat;", "- it is not saved in the conversation history or the exported JSON.", "",
+      "Set to false to disable the note without editing any JavaScript."] },
+  { name: "copyPasteAIAlertText", after: ["copyPasteAIAlert", "copyPasteProtection"],
+    raw: "`**Admin Notice: This message was copy-pasted. Let the user know that there is no need to copy-paste their messages from somewhere else. Their messages don't need to be perfect, since this is a safe space where mistakes are not punished, but are rather a means of further development. Wait until they respond with new message, without another Admin Notice.**`",
+    comment: ["Wording of that hidden note. Edit it here (for example, to use", "another language); the pupil never sees this text."] },
+];
+function addDecl(t, spec) {
+  const decls = parseConfig(t).decls;
+  const block = (spec.comment.length ? spec.comment.map(l => l ? "// " + l : "//").join("\n") + "\n" : "") + "const " + spec.name + " = " + spec.raw + ";";
+  const anchor = spec.after.map(n => decls.find(d => d.name === n)).find(Boolean);
+  if (!anchor) return t.replace(/\s*$/, "") + "\n\n" + block + "\n";
+  let le = t.indexOf("\n", anchor.end); if (le < 0) le = t.length;
+  return t.slice(0, le) + "\n\n" + block + t.slice(le);
+}
 const prettify = n => n.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().replace(/^./, c => c.toUpperCase());
 
 /* ------------------------------------------------------------------ CSS helpers */
@@ -574,14 +595,17 @@ function fieldCard(v) {
   const meta = META[v.name] || {}, label = meta.label || prettify(v.name);
   const comment = v.comments.join("\n").trim();
   const desc = meta.desc || comment;
-  const card = h("div", { class: "card", "data-search": (v.name + " " + label + " " + desc).toLowerCase() });
+  const card = h("div", { class: "card", "data-var": v.name, "data-search": (v.name + " " + label + " " + desc).toLowerCase() });
   const head = h("div", { class: "var-head" }, h("div", {}, h("div", { class: "var-label" }, label), h("code", { class: "var-name" }, v.name)));
   card.append(head);
   if (desc) card.append(h("div", { class: "var-desc" }, desc));
+  if (v.name === "copyPasteAIAlertText")
+    card.append(h("div", { class: "note dep-note", hidden: getDecl("copyPasteAIAlert")?.value === true },
+      "Not used right now – “Hidden AI note on pasted messages” is switched off."));
   const testVal = v.name === "POCKETBASE_URL" ? getTestMode(S.config) : null;
 
   if (v.kind === "bool") {
-    head.append(h("label", { class: "switch" }, h("input", { type: "checkbox", checked: v.value, onchange: e => setVar(v.name, e.target.checked ? "true" : "false") }), h("span")));
+    head.append(h("label", { class: "switch" }, h("input", { type: "checkbox", checked: v.value, onchange: e => { setVar(v.name, e.target.checked ? "true" : "false"); if (v.name === "copyPasteAIAlert") syncPasteNote(); } }), h("span")));
   } else if (v.kind === "number") {
     card.append(h("input", { class: "inp", type: "number", value: v.value, oninput: e => { if (e.target.value !== "" && isFinite(e.target.value)) setVar(v.name, String(Number(e.target.value))); } }));
   } else if (v.kind === "other") {
@@ -616,11 +640,40 @@ function fieldCard(v) {
   if (meta.desc && comment) card.append(h("details", { class: "orig" }, h("summary", {}, "Original comment from the file"), h("pre", {}, comment)));
   return card;
 }
+function syncPasteNote() {
+  const n = document.querySelector('#paneSettings [data-var="copyPasteAIAlertText"] .dep-note');
+  if (n) n.hidden = getDecl("copyPasteAIAlert")?.value === true;
+}
+function missingSettingsSection() {
+  const have = new Set(parseConfig(S.config).decls.map(d => d.name));
+  const missing = OPTIONAL_SETTINGS.filter(o => !have.has(o.name));
+  if (!missing.length) return null;
+  const add = list => {
+    for (const o of list) S.config = addDecl(S.config, o);
+    afterConfigChange(); renderSettings();
+    toast("Added " + list.map(o => o.name).join(", ") + " (remember to save)", "ok");
+  };
+  const sec = h("div", { class: "sec" }, h("h3", {}, "AVAILABLE SETTINGS NOT YET IN THIS FILE"),
+    h("p", { class: "secdesc" }, "This bot's " + S.configFile + " was created before these options existed. Add them to be able to change them here."));
+  const search = o => (o.name + " " + (META[o.name]?.label || "") + " " + (META[o.name]?.desc || "")).toLowerCase();
+  if (missing.length > 1) sec.append(h("div", { class: "card", "data-search": missing.map(search).join(" ") },
+    h("div", { class: "var-head" }, h("div", { class: "var-label" }, "Add all missing settings"),
+      h("button", { class: "btn small", type: "button", onclick: () => add(missing) }, "＋ Add all"))));
+  for (const o of missing) {
+    const meta = META[o.name] || {};
+    sec.append(h("div", { class: "card", "data-search": search(o) },
+      h("div", { class: "var-head" }, h("div", {}, h("div", { class: "var-label" }, meta.label || prettify(o.name)), h("code", { class: "var-name" }, o.name)),
+        h("button", { class: "btn small", type: "button", onclick: () => add([o]) }, "＋ Add to file")),
+      meta.desc ? h("div", { class: "var-desc" }, meta.desc) : null));
+  }
+  return sec;
+}
 function renderSettings() {
-  const root = $("#paneSettings"), q = root.querySelector(".search")?.value || "";
+  const root = $("#paneSettings"), q = root.querySelector(".search")?.value || "", top = root.scrollTop;
   root.innerHTML = "";
   const search = h("input", { class: "inp search", placeholder: "🔍 Filter settings…", value: q, oninput: () => applyFilter() });
   root.append(search);
+  const missingSec = missingSettingsSection(); if (missingSec) root.append(missingSec);
   const { sections } = parseConfig(S.config);
   for (const s of sections) {
     const sec = h("div", { class: "sec" }, h("h3", {}, s.title));
@@ -637,7 +690,7 @@ function renderSettings() {
       sec.hidden = !any;
     });
   }
-  applyFilter(); S.stale.settings = false;
+  applyFilter(); S.stale.settings = false; root.scrollTop = top;
 }
 function toggleTestMode() {
   if (getTestMode(S.config) !== null) S.config = disableTestMode(S.config);
