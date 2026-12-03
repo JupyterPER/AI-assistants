@@ -8,10 +8,10 @@
     jszip:  "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
     pdfjs:  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
     purify: "https://cdn.jsdelivr.net/npm/dompurify@3.4.12/dist/purify.min.js",
-    // app:    "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_app.js",
-    app:    "aea_tutor_app.js",
-    // login:  "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_login.js"
-    login:  "aea_tutor_login.js"
+    app:    "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_app.js",
+    // app:    "aea_tutor_app.js",
+    login:  "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_login.js"
+    // login:  "aea_tutor_login.js"
   };
 
   function clampNum(v, min, max, d) {
