@@ -96,6 +96,7 @@
   let resendVerificationForm;
 
   const nowISO = () => new Date().toISOString();
+  const tr = (key, vars) => (window.AEA_I18N ? window.AEA_I18N.t(key, vars) : key);
 
   function makeId() {
     return crypto.randomUUID();
@@ -115,11 +116,11 @@
   function savedMessage() {
     if (ANON_MODE) {
       return FRESH_ANON
-        ? "✓ Saved (anonymous visit)."
-        : "✓ Saved (anonymous profile on this device).";
+        ? tr("login.status.savedAnonVisit")
+        : tr("login.status.savedAnonDevice");
     }
 
-    return "✓ Saved to your account.";
+    return tr("login.status.savedAccount");
   }
 
   function setStatus(text) {
@@ -144,8 +145,8 @@
 
     setStatus(
       DATABASE_MODE
-        ? "Changes not yet saved."
-        : "Not saved to a database. Download a copy before leaving."
+        ? tr("login.status.changesNotSaved")
+        : tr("login.status.notSavedStandalone")
     );
 
     updateUI();
@@ -219,7 +220,7 @@
         data = text ? JSON.parse(text) : {};
       } catch {
         throw new Error(
-          `Server returned a non-JSON response (HTTP ${response.status}).`
+          tr("login.errors.nonJsonResponse", { status: response.status })
         );
       }
 
@@ -228,9 +229,9 @@
           data.error?.message ||
           data.message ||
           response.statusText ||
-          "Request failed";
+          tr("login.errors.requestFailed");
 
-        const error = new Error(`HTTP ${response.status}: ${detail}`);
+        const error = new Error(tr("login.errors.httpError", { status: response.status, detail }));
         error.status = response.status;
         error.details = data.data;
         throw error;
@@ -239,7 +240,7 @@
       return data;
     } catch (error) {
       if (error.name === "AbortError") {
-        throw new Error("The request timed out. Please try again.");
+        throw new Error(tr("login.errors.timeout"));
       }
 
       throw error;
@@ -285,10 +286,7 @@
     try {
       localStorage.setItem(ANON_STORAGE_KEY, JSON.stringify(credentials));
     } catch {
-      throw new Error(
-        "Browser storage is unavailable (private mode or blocked), " +
-        "so your history cannot be kept on this device."
-      );
+      throw new Error(tr("login.errors.storageUnavailable"));
     }
   }
 
@@ -375,7 +373,7 @@
         }
 
         if (!result.token || !result.record?.id) {
-          throw new Error("The anonymous sign-in response was incomplete.");
+          throw new Error(tr("login.errors.anonIncomplete"));
         }
 
         if (!credentials.created) {
@@ -394,7 +392,7 @@
   }
 
   async function connectAnon() {
-    setStatus("Connecting…");
+    setStatus(tr("login.status.connecting"));
 
     if (!auth) await anonSignIn();
 
@@ -402,7 +400,7 @@
       await restoreLatest();
     } else {
       await saveCurrent();
-      setStatus("✓ Connected.");
+      setStatus(tr("login.status.connected"));
     }
   }
 
@@ -425,28 +423,20 @@
     // anonGateEl.appendChild(title);
 
     const dataNote = document.createElement("p");
-    dataNote.textContent =
-      "This chat saves anonymized data: your messages are stored " +
-      "under a random, nameless profile " +
-      (FRESH_ANON ? "for this visit" : "bound to this device") +
-      ". No personal data that could identify you is collected.";
+    dataNote.textContent = tr(FRESH_ANON ? "login.ui.anonVisit" : "login.ui.anonDevice");
     anonGateEl.appendChild(dataNote);
 
     const consentNote = document.createElement("p");
-    consentNote.textContent =
-      "By starting the chat you agree to this anonymized " +
-      "data collection.";
+    consentNote.textContent = tr("login.ui.anonConsent");
     anonGateEl.appendChild(consentNote);
 
     const startBtn = document.createElement("button");
     startBtn.type = "button";
-    startBtn.textContent = FRESH_ANON
-      ? "Start chat"
-      : "Start / Load chat";
+    startBtn.textContent = tr(FRESH_ANON ? "login.ui.startChat" : "login.ui.startLoadChat");
 
     startBtn.addEventListener("click", () => {
       run(async () => {
-        setStatus("Starting the chat…");
+        setStatus(tr("login.status.startingChat"));
 
         // Creates the anonymous account on first use, then restores
         // (persistent mode) or starts the conversation. The input is
@@ -461,7 +451,7 @@
 
     chatBox.appendChild(anonGateEl);
 
-    setStatus("Start the chat to begin.");
+    setStatus(tr("login.status.startToBegin"));
     updateUI();
   }
 
@@ -487,7 +477,7 @@
         );
       }
     } else if (!auth?.token) {
-      throw new Error("Please log in first.");
+      throw new Error(tr("login.errors.loginFirst"));
     }
 
     return fetchJSON(PB_URL + path, {
@@ -548,10 +538,7 @@
     if (
       new Blob([JSON.stringify(document)]).size > MAX_CHAT_BYTES
     ) {
-      throw new Error(
-        "This conversation exceeds the 40 MiB storage limit. " +
-        "Download a copy before leaving."
-      );
+      throw new Error(tr("login.errors.storageLimit"));
     }
   }
 
@@ -569,11 +556,11 @@
     const source = Array.isArray(value) ? value : value?.messages;
 
     if (!Array.isArray(source) || source.length === 0) {
-      throw new Error("The file does not contain a conversation.");
+      throw new Error(tr("login.errors.noConversation"));
     }
 
     if (source.length > 20000) {
-      throw new Error("The conversation contains too many messages.");
+      throw new Error(tr("login.errors.tooManyMessages"));
     }
 
     const seenIds = new Set();
@@ -583,7 +570,7 @@
         !message ||
         !["system", "user", "assistant"].includes(message.role)
       ) {
-        throw new Error(`Invalid role in message ${index + 1}.`);
+        throw new Error(tr("login.errors.invalidRole", { index: index + 1 }));
       }
 
       const content = message.content;
@@ -605,7 +592,7 @@
             return false;
           })
         ) {
-          throw new Error(`Invalid content in message ${index + 1}.`);
+          throw new Error(tr("login.errors.invalidContent", { index: index + 1 }));
         }
       }
 
@@ -683,10 +670,10 @@
     const date = new Date(value);
 
     if (Number.isNaN(date.getTime())) {
-      return "Unknown date";
+      return tr("login.ui.unknownDate");
     }
 
-    return new Intl.DateTimeFormat(undefined, {
+    return new Intl.DateTimeFormat(window.AEA_I18N ? window.AEA_I18N.lang : undefined, {
       dateStyle: "medium",
       timeStyle: "short"
     }).format(date);
@@ -768,7 +755,7 @@
         const image = isImage ? imageParts[imageIndex++] : null;
 
         return {
-          name: String(file?.name || "Attachment"),
+          name: String(file?.name || tr("login.ui.attachment")),
           isImage,
           dataUrl: image?.image_url?.url || null
         };
@@ -807,14 +794,14 @@
         const button = document.createElement("button");
         button.type = "button";
         button.className = "tutor-delete";
-        button.textContent = "Delete";
-        button.title = "Delete";
-        button.setAttribute("aria-label", "Delete");
+        button.textContent = tr("login.ui.delete");
+        button.title = tr("login.ui.delete");
+        button.setAttribute("aria-label", tr("login.ui.delete"));
 
         button.addEventListener("click", () => {
           run(async () => {
             if (!ready || !allowDelete) return;
-            if (!confirm("Delete this message from the visible conversation?")) {
+            if (!confirm(tr("login.ui.confirmDelete"))) {
               return;
             }
 
@@ -875,13 +862,13 @@
     if (!dirty) return;
 
     if (!currentRecord?.id) {
-      throw new Error("No database conversation is open.");
+      throw new Error(tr("login.errors.noRecord"));
     }
 
     const document = collectChat();
     checkSize(document);
 
-    setStatus("Saving…");
+    setStatus(tr("login.status.saving"));
 
     const saved = await pbRequest(
       `${RECORDS_PATH}/${encodeURIComponent(currentRecord.id)}`,
@@ -957,12 +944,12 @@
       }
     }
 
-    throw new Error("Could not allocate a conversation number.");
+    throw new Error(tr("login.errors.allocateNumber"));
   }
 
   async function startConversation(document) {
     if (DATABASE_MODE) {
-      setStatus("Creating conversation…");
+      setStatus(tr("login.status.creatingConversation"));
 
       // Do not replace the open conversation until creation succeeds.
       const record = await createRecord(document);
@@ -980,7 +967,7 @@
         id: null
       });
 
-      setStatus("Standalone mode — save using 💾.");
+      setStatus(tr("login.status.standaloneMode"));
     }
   }
 
@@ -993,17 +980,17 @@
       record.user !== auth.record.id ||
       record.origin !== CHAT_ORIGIN
     ) {
-      throw new Error("This conversation does not belong to this activity.");
+      throw new Error(tr("login.errors.wrongActivity"));
     }
 
     const document = validateConversation(record.conversation);
     installConversation(document, record);
 
-    setStatus("✓ Conversation restored.");
+    setStatus(tr("login.status.restored"));
   }
 
   async function restoreLatest() {
-    setStatus("Loading your latest conversation…");
+    setStatus(tr("login.status.loadingLatest"));
 
     const latest = await listRecords({
       perPage: 1,
@@ -1067,7 +1054,7 @@
 
       const placeholder = document.createElement("option");
       placeholder.value = "";
-      placeholder.textContent = "Choose a saved conversation";
+      placeholder.textContent = tr("login.ui.chooseConversation");
       historySelect.appendChild(placeholder);
     }
 
@@ -1106,7 +1093,7 @@
       await refreshHistory();
     } catch (error) {
       console.warn("History browser failed:", error);
-      showToast("Conversation is open, but the history list could not refresh.");
+      showToast(tr("login.history.refreshFailed"));
     }
   }
 
@@ -1124,15 +1111,12 @@
 
     if (hasDraft) {
       return confirm(
-        "The unsent text or attachments will be discarded. Continue?"
+        tr("login.history.discardDraft")
       );
     }
 
     if (!DATABASE_MODE && dirty) {
-      return confirm(
-        "This conversation has not been exported since its last change. " +
-        "Continue and replace it?"
-      );
+      return confirm(tr("login.history.discardStandalone"));
     }
 
     return true;
@@ -1177,16 +1161,14 @@
 
     await run(async () => {
       if (!DATABASE_MODE) {
-        throw new Error(
-          "Password reset is unavailable in standalone mode."
-        );
+        throw new Error(tr("login.errors.passwordResetUnavailable"));
       }
 
       const email =
         passwordResetForm.elements.email.value.trim();
 
       if (!email) {
-        throw new Error("Enter your email address.");
+        throw new Error(tr("login.errors.enterEmail"));
       }
 
       await fetchJSON(
@@ -1206,13 +1188,12 @@
       // Keep this deliberately generic to avoid revealing whether
       // an email address has an account.
       showToast(
-        "If an account exists for that email address, a password reset " +
-        "link has been sent. Check your inbox and spam folder.",
+        tr("login.status.resetEmailSent"),
         10000
       );
 
       setStatus(
-        "Check your email for a password reset link."
+        tr("login.status.checkEmailReset")
       );
 
       if (!auth && !loginDialog.open) {
@@ -1232,20 +1213,15 @@
         passwordConfirmForm.elements.passwordConfirm.value;
 
       if (!token) {
-        throw new Error(
-          "The password reset token is missing. " +
-          "Open the complete link from the reset email."
-        );
+        throw new Error(tr("login.errors.resetTokenMissing"));
       }
 
       if (!password || !passwordConfirm) {
-        throw new Error(
-          "Enter and confirm your new password."
-        );
+        throw new Error(tr("login.errors.enterNewPassword"));
       }
 
       if (password !== passwordConfirm) {
-        throw new Error("The passwords do not match.");
+        throw new Error(tr("login.errors.passwordsMismatch"));
       }
 
       await fetchJSON(
@@ -1271,11 +1247,11 @@
       removePasswordResetToken();
 
       setStatus(
-        "✓ Password changed. Log in with your new password."
+        tr("login.status.passwordChanged")
       );
 
       showToast(
-        "✓ Your password has been changed.",
+        tr("login.status.passwordChangedToast"),
         6000
       );
 
@@ -1307,7 +1283,7 @@
 
     await run(async () => {
       if (!SIGNUP_ENABLED || auth) {
-        throw new Error("Account creation is unavailable.");
+        throw new Error(tr("login.errors.accountUnavailable"));
       }
 
       const username = signUpForm.elements.username.value.trim();
@@ -1317,17 +1293,15 @@
         signUpForm.elements.passwordConfirm.value;
 
       if (!username || !email || !password || !passwordConfirm) {
-        throw new Error("Complete all account fields.");
+        throw new Error(tr("login.errors.completeFields"));
       }
 
       if (!/^\S(?:.*\S)?$/.test(username.trim())) {
-        throw new Error(
-          "Name must be 2-50 characters, with no leading or trailing spaces."
-        );
+        throw new Error(tr("login.errors.nameRule"));
       }
 
       if (password !== passwordConfirm) {
-        throw new Error("The passwords do not match.");
+        throw new Error(tr("login.errors.passwordsMismatch"));
       }
 
       try {
@@ -1382,10 +1356,8 @@
       loginForm.elements.password.focus();
 
       const notice = verificationRequested
-        ? "Account created. Check your email for a verification link, "
-          + "then log in."
-        : "Account created, but the verification email could not be "
-          + "requested. Check mail settings or use Resend verification email.";
+        ? tr("login.status.signupCreated")
+        : tr("login.status.signupCreatedNoEmail");
 
       setStatus(notice);
       showToast(notice, 10000);
@@ -1397,16 +1369,14 @@
 
     await run(async () => {
       if (!DATABASE_MODE) {
-        throw new Error(
-          "Email verification is unavailable in standalone mode."
-        );
+        throw new Error(tr("login.errors.verificationUnavailable"));
       }
 
       const email =
         resendVerificationForm.elements.email.value.trim();
 
       if (!email) {
-        throw new Error("Enter your email address.");
+        throw new Error(tr("login.errors.enterEmail"));
       }
 
       await requestVerificationEmail(email);
@@ -1417,12 +1387,11 @@
       // Keep this deliberately generic to avoid revealing whether
       // an account exists or is already verified.
       showToast(
-        "If an account needs verification, a new verification link has " +
-        "been sent. Check your inbox and spam folder.",
+        tr("login.status.verificationEmailSent"),
         10000
       );
 
-      setStatus("Check your email for a verification link.");
+      setStatus(tr("login.status.checkEmailVerification"));
 
       if (!auth && !loginDialog.open) {
         loginDialog.showModal();
@@ -1442,7 +1411,7 @@
       const password = loginForm.elements.password.value;
 
       if (!identity || !password) {
-        throw new Error("Enter your username/email and password.");
+        throw new Error(tr("login.errors.enterLogin"));
       }
 
       let result;
@@ -1461,13 +1430,11 @@
       }
 
       if (!result.token || !result.record?.id) {
-        throw new Error("The login response was incomplete.");
+        throw new Error(tr("login.errors.loginIncomplete"));
       }
 
       if (auth && auth.record.id !== result.record.id) {
-        throw new Error(
-          "Log out before switching to another pupil account."
-        );
+        throw new Error(tr("login.errors.switchAccount"));
       }
 
       auth = result;
@@ -1475,7 +1442,7 @@
       // Reauthentication preserves the current in-memory history.
       if (currentRecord) {
         await saveCurrent();
-        setStatus("✓ Logged in.");
+        setStatus(tr("login.status.loggedIn"));
       } else {
         await restoreLatest();
       }
@@ -1508,7 +1475,7 @@
     chatBox.replaceChildren();
     historySelect.replaceChildren();
 
-    setStatus("Logged out. Log in to continue.");
+    setStatus(tr("login.status.loggedOut"));
     updateUI();
   }
 
@@ -1519,11 +1486,11 @@
   window.setApiKey = function() {
     if (DATABASE_MODE) return;
 
-    const key = prompt("Enter key:");
+    const key = prompt(tr("login.errors.enterKey"));
 
     if (key?.trim()) {
       localStorage.setItem("api_key", key.trim());
-      showToast("✓ Key saved.");
+      showToast(tr("login.status.keySaved"));
     }
   };
 
@@ -1624,7 +1591,7 @@
 
       if (!response.ok) {
         const raw = await response.text();
-        let detail = response.statusText || "Request failed";
+        let detail = response.statusText || tr("login.errors.requestFailed");
 
         try {
           const data = JSON.parse(raw);
@@ -1633,7 +1600,7 @@
           // Do not display arbitrary server HTML.
         }
 
-        throw new Error(`HTTP ${response.status}: ${detail}`);
+        throw new Error(tr("login.errors.httpError", { status: response.status, detail }));
       }
 
       const contentType =
@@ -1646,14 +1613,14 @@
 
         if (data.error) {
           throw new Error(
-            data.error.message || "The AI request failed."
+            data.error.message || tr("login.errors.aiRequestFailed")
           );
         }
 
         const reply = data.choices?.[0]?.message?.content;
 
         if (typeof reply !== "string" || !reply.trim()) {
-          throw new Error("The AI returned no text response.");
+          throw new Error(tr("login.errors.aiNoText"));
         }
 
         onText(reply);
@@ -1661,13 +1628,11 @@
       }
 
       if (!contentType.includes("text/event-stream")) {
-        throw new Error(
-          "The AI endpoint did not return a supported streaming response."
-        );
+        throw new Error(tr("login.errors.unsupportedStream"));
       }
 
       if (!response.body) {
-        throw new Error("The AI response has no readable body.");
+        throw new Error(tr("login.errors.aiNoBody"));
       }
 
       reader = response.body.getReader();
@@ -1694,12 +1659,12 @@
         try {
           event = JSON.parse(payload);
         } catch {
-          throw new Error("The AI returned an invalid stream event.");
+          throw new Error(tr("login.errors.aiInvalidStream"));
         }
 
         if (event.error) {
           throw new Error(
-            event.error.message || "The AI stream failed."
+            event.error.message || tr("login.errors.aiStreamFailed")
           );
         }
 
@@ -1762,21 +1727,17 @@
 
       // Do not silently save a connection-truncated reply as complete.
       if (!completed) {
-        throw new Error(
-          "The AI stream ended before completion. Please retry."
-        );
+        throw new Error(tr("login.errors.aiStreamEnded"));
       }
 
       if (!reply.trim()) {
-        throw new Error("The AI returned no text response.");
+        throw new Error(tr("login.errors.aiNoText"));
       }
 
       return reply;
     } catch (error) {
       if (error.name === "AbortError") {
-        throw new Error(
-          "The AI request timed out. Please try again."
-        );
+        throw new Error(tr("login.errors.aiTimeout"));
       }
 
       throw error;
@@ -1816,8 +1777,8 @@
         // next successful send once a key is configured.
         throw new Error(
           DATABASE_MODE
-            ? "The AI endpoint credential has not been configured."
-            : "Please insert the key using 🔑."
+            ? tr("login.errors.credentialMissing")
+            : tr("login.errors.insertKey")
         );
       }
 
@@ -1830,7 +1791,7 @@
         const text = (quizSummary ?? input.value).trim();
 
         if (attachedFiles.some(file => file.processing)) {
-          throw new Error("Files are still being processed.");
+          throw new Error(tr("login.errors.filesProcessing"));
         }
 
         if (!text && !attachedFiles.length) return;
@@ -1870,7 +1831,7 @@
       await saveCurrent();
 
       currentTypingEl = addProcessingMessage();
-      setStatus("Waiting for the AI…");
+      setStatus(tr("login.status.waitingForAi"));
 
       // Smoothed streaming preview. The API often delivers the reply in
       // large chunks (or all at once, via the JSON fallback), which made
@@ -1993,7 +1954,7 @@
             cursor.className = "stream-cursor";
             currentTypingEl.appendChild(cursor);
 
-            setStatus("AI is replying…");
+            setStatus(tr("login.status.aiReplying"));
           }
 
           // Queue the partial output; the pump above reveals it
@@ -2080,7 +2041,7 @@
     // Exporting does not resolve a failed database save.
     if (!DATABASE_MODE) dirty = false;
 
-    showToast("Conversation download started.");
+    showToast(tr("login.status.downloadStarted"));
     updateUI();
   }
 
@@ -2088,7 +2049,7 @@
     if (!allowImport || !ready) return;
 
     if (file.size > MAX_CHAT_BYTES) {
-      throw new Error("The import file exceeds 40 MiB.");
+      throw new Error(tr("login.errors.importTooLarge"));
     }
 
     const parsed = JSON.parse(await file.text());
@@ -2100,7 +2061,7 @@
     // before replacing the currently displayed thread.
     await startConversation(document);
 
-    showToast("✓ Conversation imported.");
+    showToast(tr("login.status.imported"));
   }
 
   
@@ -2120,9 +2081,9 @@
       console.error(error);
 
       const suffix = DATABASE_MODE && dirty
-        ? " Changes remain in this tab; use Retry save."
+        ? tr("login.status.errorSuffixDb")
         : awaitingReply
-          ? " Use ↻ to retry the AI response."
+          ? tr("login.status.errorSuffixRetry")
           : "";
 
       setStatus(`⚠ ${error.message}${suffix}`);
@@ -2151,8 +2112,8 @@
     sendBtn.disabled = locked;
     sendBtn.textContent = awaitingReply ? "↻" : "➤";
     sendBtn.title = awaitingReply
-      ? "Retry the unanswered request"
-      : "Send message";
+      ? tr("login.ui.retryRequest")
+      : tr("login.ui.sendMessage");
 
     input.disabled = locked || awaitingReply;
 
@@ -2187,8 +2148,8 @@
     loginBtn.hidden = !DATABASE_MODE || (ANON_MODE && ready);
     loginBtn.disabled = busy;
     loginBtn.textContent = ANON_MODE
-      ? "Reconnect"
-      : (auth ? "Log out" : "Log in");
+      ? tr("login.ui.reconnect")
+      : (auth ? tr("login.ui.logOut") : tr("login.ui.logIn"));
 
     retrySaveBtn.hidden = !DATABASE_MODE || !dirty;
     retrySaveBtn.disabled = locked;
@@ -2241,7 +2202,7 @@
     });
 
     threadEl.textContent = currentRecord
-      ? `Chat ${numberLabel(currentRecord.number)}`
+      ? tr("login.ui.chatNumber", { number: numberLabel(currentRecord.number) })
       : "";
 
     document.querySelector(".upload-hint").hidden =
@@ -2441,7 +2402,7 @@
     threadEl.id = "tutorThread";
     tools.appendChild(threadEl);
 
-    newChatBtn = createButton("＋ New chat", () => {
+    newChatBtn = createButton(tr("login.ui.newChat"), () => {
       run(async () => {
         if (!allowNewChat || !ready) return;
         if (!await mayLeaveConversation()) return;
@@ -2450,7 +2411,7 @@
     });
 
     historySelect = document.createElement("select");
-    historySelect.setAttribute("aria-label", "Saved conversations");
+    historySelect.setAttribute("aria-label", tr("login.ui.savedConversations"));
     historySelect.addEventListener("change", () => {
       if (historySelect.value) {
         run(openSelectedHistory);
@@ -2458,7 +2419,7 @@
     });
     tools.appendChild(historySelect);
 
-    olderHistoryBtn = createButton("Load older", () => {
+    olderHistoryBtn = createButton(tr("login.ui.loadOlder"), () => {
       run(async () => {
         historyPage++;
 
@@ -2471,7 +2432,7 @@
       });
     });
 
-    loginBtn = createButton("Log in", () => {
+    loginBtn = createButton(tr("login.ui.logIn"), () => {
       if (ANON_MODE) {
         // Manual "Reconnect" after a failure; also usable while the
         // start gate is shown.
@@ -2483,7 +2444,7 @@
         loginDialog.showModal();
       }
     });
-    retrySaveBtn = createButton("Retry save", () => run(saveCurrent));
+    retrySaveBtn = createButton(tr("login.ui.retrySave"), () => run(saveCurrent));
 
     statusEl = document.createElement("div");
     statusEl.id = "tutorStatus";
@@ -2497,15 +2458,15 @@
     // Static markup only; pupil-provided values are never interpolated.
     loginDialog.innerHTML = `
       <form>
-        <strong>Login</strong>
+        <strong>${tr("login.ui.loginTitle")}</strong>
 
         <label>
-          Email address
+          ${tr("login.ui.email")}
           <input name="identity" autocomplete="username" required>
         </label>
 
         <label>
-          Password
+          ${tr("login.ui.password")}
           <input
             name="password"
             type="password"
@@ -2514,9 +2475,9 @@
           >
         </label>
 
-        <button type="submit">Log in</button>
-        <button type="button" data-forgot>Reset password</button>
-        <button type="button" data-close>Cancel</button>
+        <button type="submit">${tr("login.ui.logIn")}</button>
+        <button type="button" data-forgot>${tr("login.ui.resetPassword")}</button>
+        <button type="button" data-close>${tr("login.ui.cancel")}</button>
       </form>
     `;
 
@@ -2556,7 +2517,7 @@
     if (SIGNUP_ENABLED) {
       signUpButton = document.createElement("button");
       signUpButton.type = "button";
-      signUpButton.textContent = "Create account";
+      signUpButton.textContent = tr("login.ui.createAccount");
 
       loginDialog.querySelector("[data-forgot]").before(signUpButton);
 
@@ -2565,21 +2526,21 @@
 
       signUpDialog.innerHTML = `
         <form>
-          <strong style="font-size:1.2em;">Create account</strong>
+          <strong style="font-size:1.2em;">${tr("login.ui.createAccount")}</strong>
 
           <label>
-            Full name or User name
+            ${tr("login.ui.username")}
             <input
               name="username"
               autocomplete="name"
               required
               maxlength="50"
-              title="2-50 characters, starting with a letter. Spaces, apostrophes, hyphens, and periods are allowed."
+              title="${tr("login.ui.usernameTitle")}"
             >
           </label>
 
           <label>
-            Email address
+            ${tr("login.ui.email")}
             <input
               name="email"
               type="email"
@@ -2589,7 +2550,7 @@
           </label>
 
           <label>
-            Password
+            ${tr("login.ui.password")}
             <input
               name="password"
               type="password"
@@ -2599,7 +2560,7 @@
           </label>
 
           <label>
-            Confirm password
+            ${tr("login.ui.confirmPassword")}
             <input
               name="passwordConfirm"
               type="password"
@@ -2608,21 +2569,11 @@
             >
           </label>
 
-          <button type="submit">Create account</button>
-          <button type="button" data-cancel>Back to login</button>
+          <button type="submit">${tr("login.ui.createAccount")}</button>
+          <button type="button" data-cancel>${tr("login.ui.backToLogin")}</button>
 
           <p>
-            Shortly after signing up, you'll receive a verification link by email.
-            <br><br>
-            <strong style="color:#c0392b; font-size:1em;">⚠️ IMPORTANT: You must open that link and verify your address before your first login.</strong>
-            <br><br>
-            If you don't see the email, check your spam folder or contact the admin.
-            <br><br>
-            <strong>Please use the same email address for the entire course.</strong> All your activity and results are tied to it, so don't create multiple accounts.
-            <br><br>
-            <i style="font-size: 0.8rem; line-height: 1.4; color: #6b7280;">
-              Your name and email are used only for account identification. They're never published or shared, and are deleted after the course ends or upon request.
-            </i>
+            ${tr("login.ui.signupNoticeHtml")}
           </p>
 
         </form>
@@ -2667,7 +2618,7 @@
       resendVerificationBtn = document.createElement("button");
       resendVerificationBtn.type = "button";
       resendVerificationBtn.textContent =
-        "Resend verification email";
+        tr("login.ui.resendVerification");
 
       if (signUpButton) {
         signUpButton.after(resendVerificationBtn);
@@ -2697,15 +2648,14 @@
 
       resendVerificationDialog.innerHTML = `
         <form>
-          <strong>Resend verification email</strong>
+          <strong>${tr("login.ui.resendVerification")}</strong>
 
           <p>
-            Enter the email address of your account.
-            We will send you a new verification link.
+            ${tr("login.ui.resendIntro")}
           </p>
 
           <label>
-            Email address
+            ${tr("login.ui.email")}
             <input
               name="email"
               type="email"
@@ -2714,8 +2664,8 @@
             >
           </label>
 
-          <button type="submit">Send verification link</button>
-          <button type="button" data-close>Cancel</button>
+          <button type="submit">${tr("login.ui.sendVerification")}</button>
+          <button type="button" data-close>${tr("login.ui.cancel")}</button>
         </form>
       `;
 
@@ -2749,15 +2699,14 @@
 
     passwordResetDialog.innerHTML = `
       <form>
-        <strong>Reset password</strong>
+        <strong>${tr("login.ui.resetTitle")}</strong>
 
         <p>
-          Enter the email address associated with your account.
-          We will send you a password reset link.
+          ${tr("login.ui.resetIntro")}
         </p>
 
         <label>
-          Email address
+          ${tr("login.ui.email")}
           <input
             name="email"
             type="email"
@@ -2766,8 +2715,8 @@
           >
         </label>
 
-        <button type="submit">Send reset link</button>
-        <button type="button" data-close>Cancel</button>
+        <button type="submit">${tr("login.ui.sendReset")}</button>
+        <button type="button" data-close>${tr("login.ui.cancel")}</button>
       </form>
     `;
 
@@ -2800,15 +2749,14 @@
 
     passwordConfirmDialog.innerHTML = `
       <form>
-        <strong>Choose a new password</strong>
+        <strong>${tr("login.ui.chooseNewPassword")}</strong>
 
         <p>
-          Enter the new password that you want to use for your
-          account.
+          ${tr("login.ui.newPasswordIntro")}
         </p>
 
         <label>
-          New password
+          ${tr("login.ui.newPassword")}
           <input
             name="password"
             type="password"
@@ -2818,7 +2766,7 @@
         </label>
 
         <label>
-          Confirm new password
+          ${tr("login.ui.confirmNewPassword")}
           <input
             name="passwordConfirm"
             type="password"
@@ -2827,8 +2775,8 @@
           >
         </label>
 
-        <button type="submit">Change password</button>
-        <button type="button" data-cancel>Cancel</button>
+        <button type="submit">${tr("login.ui.changePassword")}</button>
+        <button type="button" data-cancel>${tr("login.ui.cancel")}</button>
       </form>
     `;
 
@@ -2886,18 +2834,12 @@
     updateUI();
 
     if (!window.isSecureContext || !crypto.subtle || !crypto.randomUUID) {
-      setStatus(
-        "This application requires HTTPS or localhost. " +
-        "Please open it from a secure web server."
-      );
+      setStatus(tr("login.errors.secureContext"));
       return;
     }
 
     if (!window.DOMPurify) {
-      setStatus(
-        "The HTML sanitizer did not load. " +
-        "Check the script connection and reload."
-      );
+      setStatus(tr("login.errors.sanitizerMissing"));
       return;
     }
 
@@ -2916,12 +2858,12 @@
           await run(connectAnon);
         }
       } else if (getPasswordResetToken()) {
-        setStatus("Choose a new password for your account.");
+        setStatus(tr("login.status.chooseNewPassword"));
         passwordConfirmDialog.showModal();
 
         passwordConfirmForm.elements.password.focus();
       } else {
-        setStatus("Log in to restore your conversation.");
+        setStatus(tr("login.status.logInToRestore"));
         loginDialog.showModal();
       }
     } else {

@@ -11,6 +11,8 @@ let currentTypingEl = null;
 let attachedFiles = [];
 let pastedInCurrentInput = false;
 
+const tr = (key, vars) => (window.AEA_I18N ? window.AEA_I18N.t(key, vars) : key);
+
 const chatBox = document.getElementById("chat");
 const input = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
@@ -48,10 +50,11 @@ function formatTimestamp(isoString) {
   var date = new Date(isoString);
   if (isNaN(date.getTime())) return "";
   var now = new Date();
+  var locale = window.AEA_I18N ? window.AEA_I18N.lang : undefined;
   var isToday = date.toDateString() === now.toDateString();
-  var timeStr = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  var timeStr = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
   if (isToday) return timeStr;
-  var dateStr = date.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  var dateStr = date.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' });
   return dateStr + ', ' + timeStr;
 }
 
@@ -150,10 +153,10 @@ function odfFindParagraphs(node, paragraphs) {
 async function extractDocx(file) {
   const zip = await JSZip.loadAsync(await readFileAsArrayBuffer(file));
   const docXml = zip.file("word/document.xml");
-  if (!docXml) throw new Error("No word/document.xml found");
+  if (!docXml) throw new Error(tr("chat.extract.noWordDocument"));
   const xmlDoc = new DOMParser().parseFromString(await docXml.async("string"), "application/xml");
   const body = xmlDoc.getElementsByTagName("w:body")[0];
-  if (!body) throw new Error("No w:body found");
+  if (!body) throw new Error(tr("chat.extract.noWordBody"));
 
   const paragraphs = [];
   const pElements = body.getElementsByTagName("w:p");
@@ -183,7 +186,7 @@ async function extractDocx(file) {
 async function extractOdt(file) {
   const zip = await JSZip.loadAsync(await readFileAsArrayBuffer(file));
   const contentXml = zip.file("content.xml");
-  if (!contentXml) throw new Error("No content.xml found");
+  if (!contentXml) throw new Error(tr("chat.extract.noContentXml"));
   const xmlDoc = new DOMParser().parseFromString(await contentXml.async("string"), "application/xml");
   const paragraphs = [];
   odfFindParagraphs(xmlDoc.documentElement, paragraphs);
@@ -220,7 +223,7 @@ async function extractPptx(file) {
 async function extractOdp(file) {
   const zip = await JSZip.loadAsync(await readFileAsArrayBuffer(file));
   const contentXml = zip.file("content.xml");
-  if (!contentXml) throw new Error("No content.xml found");
+  if (!contentXml) throw new Error(tr("chat.extract.noContentXml"));
   const xmlDoc = new DOMParser().parseFromString(await contentXml.async("string"), "application/xml");
 
   const pages = [];
@@ -327,7 +330,7 @@ async function extractXlsx(file) {
 async function extractOds(file) {
   const zip = await JSZip.loadAsync(await readFileAsArrayBuffer(file));
   const contentXml = zip.file("content.xml");
-  if (!contentXml) throw new Error("No content.xml found");
+  if (!contentXml) throw new Error(tr("chat.extract.noContentXml"));
   const xmlDoc = new DOMParser().parseFromString(await contentXml.async("string"), "application/xml");
 
   const sheets = [];
@@ -380,7 +383,7 @@ async function extractOds(file) {
 
 // ===================== PDF =====================
 async function extractPdf(file) {
-  if (typeof pdfjsLib === 'undefined') throw new Error("PDF.js library failed to load.");
+  if (typeof pdfjsLib === 'undefined') throw new Error(tr("chat.extract.pdfjsMissing"));
   const arrayBuffer = await readFileAsArrayBuffer(file);
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
   const maxPages = Math.min(pdf.numPages, 200);
@@ -417,7 +420,7 @@ async function extractTextFromDocument(file) {
     case 'xlsx': return extractXlsx(file);
     case 'ods':  return extractOds(file);
     case 'pdf':  return extractPdf(file);
-    default: throw new Error(`Unsupported format: .${ext}`);
+    default: throw new Error(tr("chat.extract.unsupportedFormat", { ext }));
   }
 }
 
@@ -435,7 +438,7 @@ function getFileIcon(filename) {
 }
 
 async function processAndAttach(file) {
-  if (file.size > 20 * 1024 * 1024) { showToast(`⚠️ "${file.name}" too large (max 20 MB).`); return; }
+  if (file.size > 20 * 1024 * 1024) { showToast(tr("chat.attachments.tooLarge", { name: file.name })); return; }
 
   const entry = { name: file.name, type: file.type, isImage: false, dataUrl: null, textContent: null, processing: false };
 
@@ -453,16 +456,16 @@ async function processAndAttach(file) {
     try {
       const text = await extractTextFromDocument(file);
       if (!text || text.trim().length === 0) {
-        showToast(`⚠️ No text found in "${file.name}".`);
-        entry.textContent = "(No text content extracted)";
+        showToast(tr("chat.attachments.noText", { name: file.name }));
+        entry.textContent = tr("chat.attachments.noTextExtracted");
       } else {
         entry.textContent = text;
-        showToast(`✅ Extracted from "${file.name}" (${(text.length / 1024).toFixed(1)} KB text).`);
+        showToast(tr("chat.attachments.extracted", { name: file.name, size: (text.length / 1024).toFixed(1) }));
       }
     } catch (err) {
       console.error("Extraction error:", err);
-      showToast(`❌ Failed: "${file.name}": ${err.message}`);
-      entry.textContent = "(Failed to extract text)";
+      showToast(tr("chat.attachments.failed", { name: file.name, message: err.message }));
+      entry.textContent = tr("chat.attachments.textExtractFailed");
     }
   }
 }
@@ -487,7 +490,7 @@ function parseQuizJson(json) {
   try {
     data = JSON.parse(json);
   } catch (err) {
-    return { error: "its data was invalid JSON (" + err.message + ")." };
+    return { error: tr("chat.quiz.errorInvalidJson", { message: err.message }) };
   }
 
   const questions = Array.isArray(data && data.questions)
@@ -495,11 +498,11 @@ function parseQuizJson(json) {
     : null;
 
   if (!questions || questions.length === 0) {
-    return { error: "it has no questions array." };
+    return { error: tr("chat.quiz.errorNoQuestions") };
   }
 
   if (questions.length > 30) {
-    return { error: "it contains more than 30 questions." };
+    return { error: tr("chat.quiz.errorTooManyQuestions") };
   }
 
   const cleaned = [];
@@ -509,11 +512,11 @@ function parseQuizJson(json) {
     const options = Array.isArray(q.options) ? q.options : null;
 
     if (!options || options.length < 2) {
-      return { error: "question " + (i + 1) + " has fewer than two options." };
+      return { error: tr("chat.quiz.errorTooFewOptions", { number: i + 1 }) };
     }
 
     if (options.length > 8) {
-      return { error: "question " + (i + 1) + " has more than eight options." };
+      return { error: tr("chat.quiz.errorTooManyOptions", { number: i + 1 }) };
     }
 
     let answer = typeof q.answer === "number"
@@ -521,7 +524,7 @@ function parseQuizJson(json) {
       : parseInt(q.answer, 10);
 
     if (!Number.isInteger(answer) || answer < 0 || answer >= options.length) {
-      return { error: "question " + (i + 1) + " has an invalid answer index." };
+      return { error: tr("chat.quiz.errorInvalidAnswer", { number: i + 1 }) };
     }
 
     const texts = [];
@@ -633,17 +636,17 @@ function buildQuizCard(quiz) {
   const previousButton = document.createElement("button");
   previousButton.type = "button";
   previousButton.className = "quiz-prev";
-  previousButton.textContent = "Previous";
+  previousButton.textContent = tr("chat.quiz.previous");
 
   const nextButton = document.createElement("button");
   nextButton.type = "button";
   nextButton.className = "quiz-next";
-  nextButton.textContent = "Next";
+  nextButton.textContent = tr("chat.quiz.next");
 
   const finishButton = document.createElement("button");
   finishButton.type = "button";
   finishButton.className = "quiz-finish";
-  finishButton.textContent = "Finish quiz";
+  finishButton.textContent = tr("chat.quiz.finish");
   finishButton.hidden = true;
 
   navigation.append(previousButton, nextButton, finishButton);
@@ -670,7 +673,7 @@ function buildQuizCard(quiz) {
     // Require an answer before moving ahead.
     if (!selected) {
       feedback.hidden = false;
-      feedback.textContent = "Choose an answer before continuing.";
+      feedback.textContent = tr("chat.quiz.chooseBeforeContinue");
       return;
     }
 
@@ -689,7 +692,7 @@ function buildQuizCard(quiz) {
 
     if (!selected) {
       feedback.hidden = false;
-      feedback.textContent = "Choose an answer before finishing.";
+      feedback.textContent = tr("chat.quiz.chooseBeforeFinish");
       return;
     }
 
@@ -724,7 +727,7 @@ function updateQuizCard(card) {
   // question; tell MathJax to forget it before replacing the content.
   clearMath(questionArea);
 
-  progress.textContent = "Question " + (index + 1) + " of " + quiz.questions.length;
+  progress.textContent = tr("chat.quiz.progress", { current: index + 1, total: quiz.questions.length });
 
   previousButton.disabled = index === 0;
 
@@ -802,12 +805,14 @@ function showQuizResults(card) {
   result.replaceChildren();
 
   const heading = document.createElement("h4");
-  heading.textContent = "Quiz complete";
+  heading.textContent = tr("chat.quiz.complete");
 
   const score = document.createElement("p");
   score.className = "quiz-score";
-  score.textContent =
-    "You got " + correctCount + " out of " + quiz.questions.length + " correct.";
+  score.textContent = tr("chat.quiz.score", {
+    correct: correctCount,
+    total: quiz.questions.length
+  });
 
   result.append(heading, score);
 
@@ -824,8 +829,8 @@ function showQuizResults(card) {
 
     const answerText = document.createElement("p");
     answerText.textContent = wasCorrect
-      ? "Correct."
-      : "Correct answer: " + normalizeQuizLatex(question.options[question.answer]);
+      ? tr("chat.quiz.correct")
+      : tr("chat.quiz.correctAnswer", { answer: normalizeQuizLatex(question.options[question.answer]) });
 
     review.append(questionText, answerText);
 
@@ -845,7 +850,7 @@ function showQuizResults(card) {
   const retryButton = document.createElement("button");
   retryButton.type = "button";
   retryButton.className = "quiz-retry";
-  retryButton.textContent = "Try again";
+  retryButton.textContent = tr("chat.quiz.tryAgain");
 
   retryButton.addEventListener("click", function () {
     state.currentIndex = 0;
@@ -863,14 +868,14 @@ function showQuizResults(card) {
   const submitButton = document.createElement("button");
   submitButton.type = "button";
   submitButton.className = "quiz-submit-results";
-  submitButton.textContent = "Submit results to chat";
+  submitButton.textContent = tr("chat.quiz.submit");
 
   submitButton.addEventListener("click", function () {
     const summary = buildQuizSummary(quiz, state.answers);
 
     // Prevent a double submission.
     submitButton.disabled = true;
-    submitButton.textContent = "Results submitted";
+    submitButton.textContent = tr("chat.quiz.submitted");
 
     sendUserMessage(summary);
   });
@@ -900,28 +905,34 @@ function buildQuizSummary(quiz, answers) {
     }
 
     missedDetails.push(
-      "Question " + (index + 1) + ': "' + question.question + '" ' +
-      'I chose "' + (question.options[selectedIndex] || "no answer") +
-      '" ; the correct answer was "' + question.options[question.answer] + '".'
+      tr("chat.quiz.summaryMissed", {
+        number: index + 1,
+        question: question.question,
+        chosen: question.options[selectedIndex] || tr("chat.quiz.summaryNoAnswer"),
+        answer: question.options[question.answer]
+      })
     );
   });
 
   const total = quiz.questions.length;
   const percent = Math.round((correctCount / total) * 100);
 
-  let summary =
-    'Quiz result — "' + (quiz.title || "Untitled quiz") + '": ' +
-    correctCount + "/" + total + " correct (" + percent + "%).";
+  let summary = tr("chat.quiz.summaryTitle", {
+    title: quiz.title || tr("chat.quiz.summaryUntitled"),
+    correct: correctCount,
+    total,
+    percent
+  });
 
   if (missedDetails.length) {
     summary +=
       "\n\n" + missedDetails.slice(0, QUIZ_MAX_MISSED_DETAILS).join("\n") +
       (missedDetails.length > QUIZ_MAX_MISSED_DETAILS
-        ? "\n(and " + (missedDetails.length - QUIZ_MAX_MISSED_DETAILS) + " more missed)"
+        ? "\n" + tr("chat.quiz.moreMissed", { count: missedDetails.length - QUIZ_MAX_MISSED_DETAILS })
         : "") +
-      "\n\nPlease briefly help me review what I missed.";
+      "\n\n" + tr("chat.quiz.summaryReview");
   } else {
-    summary += "\n\nI answered everything correctly.";
+    summary += "\n\n" + tr("chat.quiz.summaryPerfect");
   }
 
   return summary;
@@ -998,10 +1009,7 @@ processAndAttach = async function (file) {
 
   // Image-only mode: allowAttachments is off, so only images pass.
   if (!allowAttachments && (!allowImages || !fileIsImage(file))) {
-    showToast(
-      `⚠️ "${file.name}" is not an image. ` +
-      "Only images can be attached here."
-    );
+    showToast(tr("chat.attachments.notImage", { name: file.name }));
     return;
   }
 
@@ -1011,7 +1019,7 @@ processAndAttach = async function (file) {
   try {
     await originalProcessAndAttach(file);
   } catch (error) {
-    showToast(`Attachment failed: ${error.message}`);
+    showToast(tr("chat.attachments.attachFailed", { message: error.message }));
   } finally {
     tutorAppState.attachmentJobs--;
     renderAttachments();
@@ -1093,9 +1101,7 @@ document.addEventListener("drop", event => {
   // individually by the processAndAttach guard above.
   if (images.length === 0) {
     if (files.length > 0) {
-      showToast(
-        "⚠️ Only images can be attached here."
-      );
+      showToast(tr("chat.attachments.imagesOnly"));
     }
 
     event.preventDefault();
@@ -1115,7 +1121,7 @@ imageUpload.addEventListener("change", async (e) => {
     if (isImageFile(file)) {
       await processAndAttach(file);
     } else {
-      showToast(`⚠️ "${file.name}" is not an image. Only images can be attached here.`);
+      showToast(tr("chat.attachments.notImage", { name: file.name }));
     }
   }
   imageUpload.value = "";
@@ -1137,7 +1143,7 @@ document.addEventListener("paste", async (e) => {
       const blob = item.getAsFile();
       const name = "clipboard-" + Date.now() + "." + (item.type.split("/")[1] || "png");
       await processAndAttach(new File([blob], name, { type: item.type }));
-      showToast("📋 Image pasted.");
+      showToast(tr("chat.attachments.imagePasted"));
       return;
     }
   }
@@ -1164,7 +1170,7 @@ function renderQuizzes(rootElement) {
     if (!data) {
       target.replaceWith(Object.assign(document.createElement("div"), {
         className: "quiz-error",
-        textContent: "⚠️ Quiz could not be rendered."
+        textContent: tr("chat.quiz.renderFailed")
       }));
       return;
     }
@@ -1192,7 +1198,7 @@ function renderMarkdown(text) {
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      return ph('<div class="quiz-error">⚠️ Quiz could not be rendered: ' + safe + "</div>", true);
+      return ph('<div class="quiz-error">' + tr("chat.quiz.renderError", { error: safe }) + "</div>", true);
     }
     return ph('<div class="quiz-container" data-quiz="' + quizToDataAttribute(parsed.quiz) + '"></div>', true);
   });
@@ -1541,7 +1547,7 @@ async function sendUserMessage(text) {
 function addProcessingMessage() {
   const msg = document.createElement("div");
   msg.classList.add("message", "bot", "processing");
-  msg.innerHTML = '<div class="typing" aria-label="Assistant is typing"><span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></div>';
+  msg.innerHTML = '<div class="typing" aria-label="' + tr("chat.ui.assistantTyping") + '"><span class="dots" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span></div>';
   chatBox.appendChild(msg);
   chatBox.scrollTop = chatBox.scrollHeight;
   return msg;
@@ -1868,7 +1874,7 @@ function attachDrawing() {
   attachedFiles.push(entry);
   renderAttachments();
   closeDrawModal();
-  showToast('✏️ Drawing attached.');
+  showToast(tr("chat.attachments.drawingAttached"));
 }
 
 function sendDrawing() {
