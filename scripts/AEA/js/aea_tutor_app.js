@@ -13,6 +13,13 @@ let pastedInCurrentInput = false;
 
 const tr = (key, vars) => (window.AEA_I18N ? window.AEA_I18N.t(key, vars) : key);
 
+// Report which copy of the chat UI script is running (helps confirm that a
+// local demo.html is using the local files).
+console.info(
+  "[AEA] Chat UI script:",
+  (document.currentScript && document.currentScript.src) || "(inline)"
+);
+
 const chatBox = document.getElementById("chat");
 const input = document.getElementById("messageInput");
 const sendBtn = document.getElementById("sendBtn");
@@ -35,6 +42,142 @@ window.tutorAppState = {
   attachmentJobs: 0
 };
 const tutorAppState = window.tutorAppState;
+
+// ===================== Figure preview (zoom / pan / explicit Close) ==========
+// Upgrades the plain `#imageModal` overlay into the same viewer used by the
+// annotated-image preview: dark toolbar, zoom buttons + live %, Reset, a red
+// "✕ Close" button, drag-to-pan, wheel/keyboard zoom and a hint line.
+const figureViewer = (() => {
+  const modal = document.getElementById("imageModal");
+  const img = document.getElementById("modalImage");
+  if (!modal || !img) return { open() {}, close() {} };
+
+  // The demo markup closes the overlay on any click; the viewer handles it.
+  modal.removeAttribute("onclick");
+
+  let state = { scale: 1, x: 0, y: 0 };
+  let drag = null;
+
+  const makeBtn = (cls, label, hint, attr) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = cls;
+    btn.textContent = label;
+    btn.title = hint;
+    btn.setAttribute("aria-label", hint);
+    if (attr) btn.setAttribute(attr, "");
+    return btn;
+  };
+
+  const bar = document.createElement("div");
+  bar.className = "aea-img-bar";
+  const title = document.createElement("span");
+  title.className = "aea-img-title";
+  title.textContent = tr("chat.ui.fullSize");
+
+  const tools = document.createElement("div");
+  tools.className = "aea-img-tools";
+  const zoomOut = makeBtn("aea-img-btn", "\u2212", tr("ui.imageAnnotationsZoomOut") + " (-)", "data-zoom-out");
+  const zoomLabel = document.createElement("span");
+  zoomLabel.className = "aea-img-zoom";
+  zoomLabel.textContent = "100%";
+  zoomLabel.setAttribute("role", "status");
+  const zoomIn = makeBtn("aea-img-btn", "+", tr("ui.imageAnnotationsZoomIn") + " (+)", "data-zoom-in");
+  const resetBtn = makeBtn("aea-img-btn", tr("ui.zoomReset"), tr("ui.zoomReset") + " (0)", "data-zoom-reset");
+  const closeBtn = makeBtn("aea-img-close", "\u2715 " + tr("ui.close"), tr("ui.close") + " (Esc)", "data-close");
+  tools.append(zoomOut, zoomLabel, zoomIn, resetBtn, closeBtn);
+  bar.append(title, tools);
+
+  const stage = document.createElement("div");
+  stage.className = "aea-img-stage";
+  const hint = document.createElement("div");
+  hint.className = "aea-img-hint";
+  hint.textContent = tr("ui.figurePreviewHint");
+
+  modal.replaceChildren(bar, stage, hint);
+  stage.appendChild(img);
+  img.removeAttribute("data-i18n-alt");
+  img.alt = tr("chat.ui.fullSize");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-label", tr("ui.figurePreview"));
+
+  const apply = () => {
+    img.style.transform = `translate(${state.x}px, ${state.y}px) scale(${state.scale})`;
+    img.style.cursor = state.scale > 1 ? "grab" : "zoom-in";
+    zoomLabel.textContent = Math.round(state.scale * 100) + "%";
+  };
+  const setZoom = scale => {
+    state.scale = Math.min(6, Math.max(0.25, scale));
+    if (state.scale <= 1) { state.x = 0; state.y = 0; }
+    apply();
+  };
+  const reset = () => { state = { scale: 1, x: 0, y: 0 }; apply(); };
+  const isOpen = () => modal.classList.contains("active");
+
+  const open = (src, name) => {
+    if (!src) return;
+    const label = name || tr("chat.ui.fullSize");
+    img.src = src;
+    img.alt = label;
+    title.textContent = label;
+    modal.classList.add("active");
+    reset();
+    closeBtn.focus({ preventScroll: true });
+  };
+  const close = () => {
+    if (!isOpen()) return;
+    modal.classList.remove("active");
+    reset();
+    img.removeAttribute("src");
+  };
+
+  zoomOut.addEventListener("click", () => setZoom(state.scale / 1.25));
+  zoomIn.addEventListener("click", () => setZoom(state.scale * 1.25));
+  resetBtn.addEventListener("click", reset);
+  closeBtn.addEventListener("click", close);
+  stage.addEventListener("click", e => { if (e.target === stage) close(); });
+  stage.addEventListener("wheel", e => {
+    if (!isOpen()) return;
+    e.preventDefault();
+    setZoom(state.scale * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+
+  img.addEventListener("pointerdown", e => {
+    if (state.scale <= 1) return;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: state.x, oy: state.y };
+    try { img.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    stage.classList.add("is-panning");
+    e.preventDefault();
+  });
+  img.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    state.x = drag.ox + (e.clientX - drag.sx);
+    state.y = drag.oy + (e.clientY - drag.sy);
+    apply();
+  });
+  const endDrag = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return;
+    try { img.releasePointerCapture(drag.id); } catch { /* ignore */ }
+    drag = null;
+    stage.classList.remove("is-panning");
+  };
+  img.addEventListener("pointerup", endDrag);
+  img.addEventListener("pointercancel", endDrag);
+  img.addEventListener("dblclick", () => setZoom(state.scale > 1 ? 1 : 2));
+
+  document.addEventListener("keydown", e => {
+    if (!isOpen()) return;
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "+" || e.key === "=") { e.preventDefault(); setZoom(state.scale * 1.25); }
+    else if (e.key === "-" || e.key === "_") { e.preventDefault(); setZoom(state.scale / 1.25); }
+    else if (e.key === "0") { e.preventDefault(); reset(); }
+  });
+
+  return { open, close };
+})();
+// Small hook so the study material (or tests) can open the figure preview.
+window.tutorFigureViewer = figureViewer;
 
 // ===================== Draw / Canvas State =====================
 let drawCtx = null;
@@ -73,6 +216,12 @@ function createTimestampEl(timestamp) {
 // textarea while the message was composed. It does not prove the
 // final message contains pasted text, and it can be edited like any
 // other field in the export.
+//
+// When copyPasteAIAlert is enabled in the artifact configuration,
+// the sending code in aea_tutor_login.js attaches a hidden note to
+// the AI request for such a message. That note is never displayed in
+// the chat and is never written to the conversation history or the
+// export.
 
 // Keep chat scrolled to bottom when mobile keyboard opens/closes (visual viewport change)
 if (window.visualViewport) {
@@ -1495,10 +1644,7 @@ function addMessage(content, sender, attachments, timestamp) {
         img.className = "att-image";
         img.src = att.dataUrl;
         img.alt = att.name;
-        img.onclick = () => {
-          document.getElementById("modalImage").src = att.dataUrl;
-          document.getElementById("imageModal").classList.add("active");
-        };
+        img.onclick = () => figureViewer.open(att.dataUrl, att.name);
         msg.appendChild(img);
       } else {
         const badge = document.createElement("div");
@@ -1686,7 +1832,10 @@ input.addEventListener("paste", (e) => {
   const pastedText = e.clipboardData?.getData("text/plain");
   if (!pastedText) return; // image / non-text paste — handled elsewhere
 
-  // Always record that this message contains pasted content
+  // Always record that this message contains pasted content.
+  // aea_tutor_login.js turns this flag into a hidden, AI-only note when
+  // copyPasteAIAlert is enabled; the note itself is never stored in
+  // the conversation and never shown to the pupil.
   pastedInCurrentInput = true;
 
   // If protection is enabled, scramble alphabetic characters

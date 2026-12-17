@@ -8,10 +8,10 @@
     jszip:  "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
     pdfjs:  "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
     purify: "https://cdn.jsdelivr.net/npm/dompurify@3.4.12/dist/purify.min.js",
-    app:    "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_app.js",
-    // app:    "aea_tutor_app.js",
-    login:  "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_login.js"
-    // login:  "aea_tutor_login.js"
+    // app:    "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_app.js",
+    app:    "aea_tutor_app.js",
+    // login:  "https://cdn.jsdelivr.net/gh/JupyterPER/AI-assistants@main/scripts/AEA/js/aea_tutor_login.js"
+    login:  "aea_tutor_login.js"
   };
 
   function clampNum(v, min, max, d) {
@@ -1550,7 +1550,6 @@ Rules:
     modal.setAttribute("aria-label", T.imageAnnotationsDialog);
     modal.innerHTML = `
       <div class="aea-ann-panel">
-        <button type="button" class="aea-ann-close"></button>
         <header class="aea-ann-head">
           <div class="aea-ann-head-text">
             <div class="aea-ann-title"></div>
@@ -1563,6 +1562,7 @@ Rules:
             <button type="button" class="aea-ann-btn aea-ann-zoom-btn" data-act="out">\u2212</button>
             <span class="aea-ann-zoom">100%</span>
             <button type="button" class="aea-ann-btn aea-ann-zoom-btn" data-act="in">+</button>
+            <button type="button" class="aea-ann-close"></button>
           </div>
         </header>
         <div class="aea-ann-body">
@@ -1587,6 +1587,7 @@ Rules:
             <p class="aea-ann-note"></p>
           </aside>
         </div>
+        <p class="aea-ann-hint"></p>
       </div>`;
 
     document.body.appendChild(modal);
@@ -1632,6 +1633,7 @@ Rules:
       showAll: modal.querySelector('[data-act="show-all"]'),
       hideAll: modal.querySelector('[data-act="hide-all"]'),
       note: modal.querySelector(".aea-ann-note"),
+      hint: modal.querySelector(".aea-ann-hint"),
       close: modal.querySelector(".aea-ann-close"),
       colorPop,
       swatches: colorPop.querySelector(".aea-ann-color-swatches"),
@@ -1643,7 +1645,7 @@ Rules:
 
     ui.fit.textContent = T.imageAnnotationsFit;
     ui.fit.title = T.imageAnnotationsFit;
-    ui.close.textContent = "\u2715";
+    ui.close.textContent = "\u2715 " + T.close;
     ui.close.setAttribute("aria-label", T.close);
     ui.close.title = T.close;
     ui.pan.textContent = T.imageAnnotationsPan;
@@ -1653,12 +1655,13 @@ Rules:
     ui.zoomLabel.parentElement.querySelector('[data-act="out"]').title = T.imageAnnotationsZoomOut;
     ui.zoomLabel.parentElement.querySelector('[data-act="in"]').title = T.imageAnnotationsZoomIn;
     ui.sideTitle.textContent = T.imageAnnotationsTitle;
-    ui.collapse.textContent = "\u2039";
+    ui.collapse.textContent = "\u203A";
     ui.collapse.title = T.imageAnnotationsCollapse;
     ui.collapse.setAttribute("aria-label", T.imageAnnotationsCollapse);
     ui.showAll.textContent = T.imageAnnotationsShowAll;
     ui.hideAll.textContent = T.imageAnnotationsHideAll;
     ui.note.textContent = T.imageAnnotationsTemporary;
+    ui.hint.textContent = T.imageAnnotationsHint;
     colorPop.querySelector(".aea-ann-color-custom .aea-ann-color-label").textContent = T.imageAnnotationsCustomColor;
     colorPop.querySelector(".aea-ann-color-opacity .aea-ann-color-label").textContent = T.imageAnnotationsOpacity;
     ui.colorDone.textContent = T.imageAnnotationsDone;
@@ -1864,7 +1867,9 @@ Rules:
     annUi.collapse.setAttribute("aria-expanded", String(!collapsed));
     annUi.collapse.setAttribute("aria-label", collapsed ? T.imageAnnotationsExpand : T.imageAnnotationsCollapse);
     annUi.collapse.title = collapsed ? T.imageAnnotationsExpand : T.imageAnnotationsCollapse;
-    annUi.collapse.textContent = collapsed ? "\u203A" : "\u2039";
+    // The pane is docked on the right: point right to push it away (collapse),
+    // point left to pull it back (expand).
+    annUi.collapse.textContent = collapsed ? "\u2039" : "\u203A";
     requestAnimationFrame(() => { if (annPreview.open) layoutAnnotationPreview(); });
   }
 
@@ -3113,6 +3118,7 @@ Rules:
     clearMarks,
     showChat,
     showContent,
+    openAnnotationPreview,
     run(item) { const s = normalizeTool(item); if (s) { s.key = specKey(s); runTool(s); } },
     sendToChat(text) {
       if (!hasChat || typeof window.sendUserMessage !== "function") return false;
