@@ -156,6 +156,12 @@
   const mode = hasContent && hasChat ? "dual" : hasContent ? "content" : hasChat ? "chat" : "none";
 
   const app = $("aeaApp");
+
+  // Keep the pane open/close transition off until the initial layout has been
+  // applied (see the Start section), so a chat that starts hidden does not
+  // animate closed on page load.
+  app.classList.add("aea-layout-init");
+
   const contentPane = $("aeaContentPane");
   const chatPane = $("aeaChatPane");
   const splitter = $("aeaSplitter");
@@ -176,20 +182,26 @@
   // Layout: splitter, dock, hide/show, mobile
   // ==========================================================
   const PRESETS = [25, 33, 50];
-  // ARTIFACT_CHAT_START_HIDDEN sets the default visibility on the student's
-  // first visit; once the student toggles the chat themselves, their choice is
-  // remembered (localStorage) and takes precedence over the config default.
+  // ARTIFACT_CHAT_WIDTH and ARTIFACT_CHAT_START_HIDDEN always come from the
+  // configuration: the chat width and the initial chat visibility are session
+  // state and are never read from or written to localStorage. Only the
+  // material visibility and the mobile tab choice are remembered.
   const storedLayout = store.get(layoutKey, null);
-  const layout = Object.assign(
-    { chatW: CFG.chatWidth, chatHidden: CFG.chatStartHidden, contentHidden: false, mobileView: "content" },
-    storedLayout && typeof storedLayout === "object" ? storedLayout : {}
-  );
-  layout.chatW = clampNum(layout.chatW, 15, 85, CFG.chatWidth);
+  const savedLayout = storedLayout && typeof storedLayout === "object" ? storedLayout : {};
+  const layout = {
+    chatW: clampNum(CFG.chatWidth, 15, 85, CFG.chatWidth),
+    chatHidden: CFG.chatStartHidden === true,
+    contentHidden: savedLayout.contentHidden === true,
+    mobileView: savedLayout.mobileView === "chat" ? "chat" : "content"
+  };
   if (layout.chatHidden && layout.contentHidden) layout.contentHidden = false;
 
   const mq = window.matchMedia("(max-width: 760px)");
   const isMobile = () => mq.matches;
-  const saveLayout = () => store.set(layoutKey, layout);
+  const saveLayout = () => store.set(layoutKey, {
+    contentHidden: layout.contentHidden === true,
+    mobileView: layout.mobileView === "chat" ? "chat" : "content"
+  });
 
   let dockLeft, dockRight, dockWidth, dockClear, chatFab;
 
@@ -3132,6 +3144,11 @@ Rules:
   // Start
   // ==========================================================
   setupLayout();
+  // The initial layout is on screen now; re-enable the pane transition for
+  // later user actions (dock buttons, splitter, chat FAB).
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    app.classList.remove("aea-layout-init");
+  }));
   startContent();
   if (hasChat) {
     installFetchHook();

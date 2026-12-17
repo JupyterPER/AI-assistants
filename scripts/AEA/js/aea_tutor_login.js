@@ -38,6 +38,19 @@
     typeof freshAnonOnLoad !== "undefined" &&
     freshAnonOnLoad === true;
 
+  // Login popup on page load: in named-account mode the login dialog opens
+  // automatically right after the page loads. Set loginPopupOnLoad = false
+  // to keep the dialog closed at startup; the "Log in" toolbar button still
+  // opens it. Omitted parameter keeps the previous behaviour (popup shown).
+  // Anonymous mode is unaffected (it shows the start gate instead).
+  const LOGIN_POPUP_ON_LOAD =
+    DATABASE_MODE &&
+    !ANON_MODE &&
+    !(
+      typeof loginPopupOnLoad !== "undefined" &&
+      loginPopupOnLoad === false
+    );
+
   const SIGNUP_ENABLED =
     DATABASE_MODE &&
     !ANON_MODE &&
@@ -1589,14 +1602,15 @@
   }
 
   // Diagnostic marker: confirms which session script is running and how
-  // the copy/paste options resolved (visible in the console and on
-  // window.AEA_TUTOR_LOGIN).
+  // the copy/paste and login-popup options resolved (visible in the
+  // console and on window.AEA_TUTOR_LOGIN).
   window.AEA_TUTOR_LOGIN = {
     script: (document.currentScript && document.currentScript.src) || "(inline)",
     copyPasteAIAlert: pasteAIAlertEnabled(),
     copyPasteProtection:
       typeof copyPasteProtection !== "undefined" &&
-      copyPasteProtection === true
+      copyPasteProtection === true,
+    loginPopupOnLoad: LOGIN_POPUP_ON_LOAD
   };
 
   console.info(
@@ -1605,7 +1619,9 @@
     "| copyPasteAIAlert:",
     window.AEA_TUTOR_LOGIN.copyPasteAIAlert,
     "| copyPasteProtection:",
-    window.AEA_TUTOR_LOGIN.copyPasteProtection
+    window.AEA_TUTOR_LOGIN.copyPasteProtection,
+    "| loginPopupOnLoad:",
+    window.AEA_TUTOR_LOGIN.loginPopupOnLoad
   );
 
   // Returns a copy of the message content with the note attached.
@@ -2979,7 +2995,10 @@
         passwordConfirmForm.elements.password.focus();
       } else {
         setStatus(tr("login.status.logInToRestore"));
-        loginDialog.showModal();
+
+        if (LOGIN_POPUP_ON_LOAD) {
+          loginDialog.showModal();
+        }
       }
     } else {
       await run(() => startConversation(freshConversation()));

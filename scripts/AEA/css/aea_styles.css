@@ -1132,6 +1132,11 @@ body.aea-body {
 }
 #aeaApp:not(.dragging) #aeaChatPane,
 #aeaApp:not(.dragging) #aeaContentPane { transition: flex-basis .18s ease, flex-grow .18s ease; }
+/* Initial layout is applied by aea_main.js before the first frame: the panes
+   must appear in their saved state immediately, without an open/close
+   animation when the chat starts hidden (ARTIFACT_CHAT_START_HIDDEN). */
+#aeaApp.aea-layout-init #aeaChatPane,
+#aeaApp.aea-layout-init #aeaContentPane { transition: none !important; }
 #aeaChatPane > #chat { min-height: 0; }
 
 #aeaApp.mode-chat #aeaChatPane,
